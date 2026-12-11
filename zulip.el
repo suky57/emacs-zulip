@@ -167,10 +167,19 @@ When SHOW-HOME is non-nil (default for interactive), show home dashboard."
             (user-error "Zulip: auth failed on %s — API key rejected" server))
           (setf (zulip--connection-user-id conn)
                 (gethash "user_id" profile))
-          ;; Use the canonical email from server profile
-          (let ((canonical (gethash "email" profile)))
-            (when (and canonical (not (string= canonical email)))
-              (setf (zulip--connection-email conn) canonical)))
+          ;; If the Zulip server restricts email visibility, the email field
+          ;; in the response will have "userNN@..." instead of the email address
+          ;; we sent in the .zuliprc. But the delivery_email matches. Use that
+          ;; instead.
+          (let ((profile-email (gethash "email" profile))
+                (profile-delivery-email (gethash "delivery_email" profile)))
+            (when (and (stringp profile-email) (stringp profile-delivery-email))
+              (cond
+               ((string= profile-email email)
+                (setf (zulip--connection-email conn) profile-email))
+               ((string= profile-delivery-email email)
+                (setf (zulip--connection-email conn) profile-delivery-email))
+               (t (user-error "Zulip: Unable to match provided email address to retunred email")))))
           (message "Zulip: logged in as %s on %s"
                    (gethash "full_name" profile) server)
           (push conn zulip--connections)
